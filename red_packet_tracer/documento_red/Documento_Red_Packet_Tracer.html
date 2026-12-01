@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Documento técnico de la red en Cisco Packet Tracer</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; color: #1d2330; line-height: 1.45; }
+  h1 { font-size: 22pt; margin: 0 0 4px; color: #0b3d6b; }
+  h2 { font-size: 14pt; color: #0b3d6b; border-bottom: 2px solid #0b3d6b; padding-bottom: 3px; margin-top: 22px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; color: #154f86; margin: 14px 0 4px; page-break-after: avoid; }
+  p { margin: 5px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 10px; font-size: 9.5pt; page-break-inside: avoid; }
+  th { background: #0b3d6b; color: #fff; text-align: left; padding: 5px 6px; }
+  td { border: 1px solid #c9d3df; padding: 4px 6px; vertical-align: top; }
+  tr:nth-child(even) td { background: #f3f6fa; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 9pt; }
+  pre { background: #f1f4f8; border-left: 3px solid #154f86; padding: 7px 10px; white-space: pre-wrap; page-break-inside: avoid; margin: 6px 0; }
+  .sub { color: #5a6577; font-size: 10pt; }
+  .nota { background: #fff7e0; border-left: 4px solid #e0a800; padding: 6px 10px; margin: 8px 0; page-break-inside: avoid; }
+  .clave { background: #e8f2fc; border-left: 4px solid #154f86; padding: 6px 10px; margin: 8px 0; page-break-inside: avoid; }
+  .qa { margin: 7px 0; page-break-inside: avoid; }
+  .qa b { color: #0b3d6b; }
+  .portada { border-bottom: 3px solid #0b3d6b; padding-bottom: 10px; margin-bottom: 10px; }
+  .toc li { margin: 1px 0; }
+  .salto { page-break-before: always; }
+  svg text { font-family: "Segoe UI", Arial, sans-serif; }
+</style>
+</head>
+<body>
+
+<div class="portada">
+  <h1>Red del proyecto en Cisco Packet Tracer</h1>
+  <div class="sub">Documento técnico de diseño, direccionamiento y verificación · Proyecto Integrador (bolsa de valores distribuida) · Packet Tracer 9.0.1 · noviembre de 2026</div>
+</div>
+
+<ol class="toc">
+  <li>Resumen de la red</li>
+  <li>Topología y equipos</li>
+  <li>Plan de direccionamiento (tabla completa)</li>
+  <li>Subneteo: cálculos y justificación de la máscara /24</li>
+  <li>VLAN, enlace troncal 802.1Q y router-on-a-stick</li>
+  <li>¿Estática o dinámica? Direccionamiento y enrutamiento</li>
+  <li>Cableado y puertos</li>
+  <li>Cómo viaja un ping (ARP, encapsulación, por qué falla el primero)</li>
+  <li>Configuración aplicada (CLI)</li>
+  <li>Comandos de verificación y pruebas</li>
+  <li>El sistema distribuido sobre la red: NATS (componentes, asuntos, puertos, Tailscale)</li>
+  <li>Preguntas probables de la docente y respuestas</li>
+  <li>Mejoras y trabajo futuro</li>
+</ol>
+
+<h2>1. Resumen de la red</h2>
+<div class="clave">
+<b>En una frase:</b> un router Cisco 2911 (<b>R-UNIVERSIDAD</b>) interconecta <b>tres subredes /24</b>: dos VLAN (10 y 20) que llegan por un único enlace troncal al Switch0 mediante <b>router-on-a-stick</b>, y una tercera LAN (192.168.30.0/24) en el Switch1. Todo el direccionamiento es <b>estático</b> (sin DHCP) y no hace falta protocolo de enrutamiento ni rutas estáticas, porque las tres redes están <b>directamente conectadas</b> al mismo router.
+</div>
+<table>
+<tr><th>Concepto</th><th>Valor</th></tr>
+<tr><td>Dispositivos totales</td><td>14: 1 router, 2 switches, 10 PC, 1 impresora</td></tr>
+<tr><td>Dispositivos finales (hosts)</td><td>11 (PC0 a PC9 y Printer0)</td></tr>
+<tr><td>Subredes</td><td>3: 192.168.10.0/24, 192.168.20.0/24, 192.168.30.0/24</td></tr>
+<tr><td>VLAN</td><td>VLAN 10 y VLAN 20 en Switch0. Switch1 usa la VLAN 1 por defecto.</td></tr>
+<tr><td>Dominios de broadcast</td><td>3, uno por subred</td></tr>
+<tr><td>Direccionamiento</td><td>Estático (IP, máscara y gateway escritos a mano en cada equipo)</td></tr>
+<tr><td>Enrutamiento</td><td>Solo redes directamente conectadas (C / L en la tabla de rutas). Sin OSPF, RIP, EIGRP ni rutas estáticas.</td></tr>
+<tr><td>Enlaces</td><td>13 cables de cobre directo (straight-through)</td></tr>
+</table>
+
+<h2>2. Topología y equipos</h2>
+<svg viewBox="0 0 720 330" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="720" height="330" fill="#fbfcfe" stroke="#d5dde8"/>
+  <!-- router -->
+  <rect x="290" y="18" width="140" height="48" rx="8" fill="#0b3d6b"/>
+  <text x="360" y="38" fill="#fff" font-size="12" text-anchor="middle" font-weight="bold">R-UNIVERSIDAD</text>
+  <text x="360" y="54" fill="#cfe0f2" font-size="10" text-anchor="middle">Cisco 2911 (Router0)</text>
+  <!-- links -->
+  <line x1="320" y1="66" x2="175" y2="128" stroke="#154f86" stroke-width="3"/>
+  <line x1="400" y1="66" x2="555" y2="128" stroke="#154f86" stroke-width="2"/>
+  <text x="196" y="88" font-size="9.5" fill="#1d2330">G0/0 · TRONCAL 802.1Q</text>
+  <text x="196" y="100" font-size="9" fill="#5a6577">G0/0.10 = 192.168.10.1</text>
+  <text x="196" y="111" font-size="9" fill="#5a6577">G0/0.20 = 192.168.20.1</text>
+  <text x="470" y="92" font-size="9.5" fill="#1d2330">G0/1 = 192.168.30.1/24</text>
+  <text x="440" y="34" font-size="9" fill="#a04040">G0/2: sin uso (shutdown)</text>
+  <!-- switches -->
+  <rect x="105" y="128" width="140" height="40" rx="6" fill="#2a7ab8"/>
+  <text x="175" y="145" fill="#fff" font-size="11.5" text-anchor="middle" font-weight="bold">Switch0</text>
+  <text x="175" y="160" fill="#e3effa" font-size="9.5" text-anchor="middle">2960-24TT · VLAN 10/20</text>
+  <rect x="485" y="128" width="140" height="40" rx="6" fill="#2a7ab8"/>
+  <text x="555" y="145" fill="#fff" font-size="11.5" text-anchor="middle" font-weight="bold">Switch1</text>
+  <text x="555" y="160" fill="#e3effa" font-size="9.5" text-anchor="middle">2960-24TT · VLAN 1</text>
+  <!-- VLAN boxes -->
+  <rect x="12" y="200" width="200" height="118" rx="6" fill="#e6f4ea" stroke="#3c9a5f"/>
+  <text x="112" y="216" font-size="10.5" text-anchor="middle" font-weight="bold" fill="#1f6b3b">VLAN 10 · 192.168.10.0/24</text>
+  <text x="22" y="236" font-size="9.5">PC0  192.168.10.10</text>
+  <text x="22" y="252" font-size="9.5">PC1  192.168.10.11</text>
+  <text x="22" y="268" font-size="9.5">PC2  192.168.10.12</text>
+  <text x="22" y="284" font-size="9.5">PC3  192.168.10.13</text>
+  <text x="22" y="306" font-size="9" fill="#5a6577">Gateway 192.168.10.1</text>
+  <rect x="222" y="200" width="200" height="118" rx="6" fill="#fdf0e3" stroke="#d07b2a"/>
+  <text x="322" y="216" font-size="10.5" text-anchor="middle" font-weight="bold" fill="#8a4a10">VLAN 20 · 192.168.20.0/24</text>
+  <text x="232" y="236" font-size="9.5">PC4  192.168.20.10</text>
+  <text x="232" y="252" font-size="9.5">PC5  192.168.20.11</text>
+  <text x="232" y="268" font-size="9.5">PC6  192.168.20.12</text>
+  <text x="232" y="284" font-size="9.5">PC7  192.168.20.13</text>
+  <text x="232" y="306" font-size="9" fill="#5a6577">Gateway 192.168.20.1</text>
+  <rect x="455" y="200" width="250" height="118" rx="6" fill="#efeafb" stroke="#7a5bc4"/>
+  <text x="580" y="216" font-size="10.5" text-anchor="middle" font-weight="bold" fill="#4b3290">LAN 30 · 192.168.30.0/24</text>
+  <text x="465" y="236" font-size="9.5">PC8       192.168.30.10</text>
+  <text x="465" y="252" font-size="9.5">PC9       192.168.30.11</text>
+  <text x="465" y="268" font-size="9.5">Printer0  192.168.30.20</text>
+  <text x="465" y="306" font-size="9" fill="#5a6577">Gateway 192.168.30.1</text>
+  <line x1="150" y1="168" x2="112" y2="200" stroke="#3c9a5f" stroke-width="2"/>
+  <line x1="200" y1="168" x2="322" y2="200" stroke="#d07b2a" stroke-width="2"/>
+  <line x1="555" y1="168" x2="580" y2="200" stroke="#7a5bc4" stroke-width="2"/>
+</svg>
+
+<h3>Inventario de equipos</h3>
+<table>
+<tr><th>Equipo</th><th>Modelo en Packet Tracer</th><th>Cant.</th><th>Función</th></tr>
+<tr><td>R-UNIVERSIDAD (Router0)</td><td>Cisco ISR 2911 (3 puertos GigabitEthernet: G0/0, G0/1, G0/2)</td><td>1</td><td>Gateway de las 3 subredes y enrutamiento entre VLAN</td></tr>
+<tr><td>Switch0</td><td>Catalyst 2960-24TT (24 FastEthernet + 2 GigabitEthernet)</td><td>1</td><td>Acceso de PC0 a PC7, separa VLAN 10 y 20, troncal al router</td></tr>
+<tr><td>Switch1</td><td>Catalyst 2960-24TT</td><td>1</td><td>Acceso de PC8, PC9 e impresora (VLAN 1)</td></tr>
+<tr><td>PC0 a PC9</td><td>PC-PT (tarjeta FastEthernet0)</td><td>10</td><td>Estaciones de trabajo / nodos</td></tr>
+<tr><td>Printer0</td><td>Printer-PT</td><td>1</td><td>Impresora de red compartida</td></tr>
+</table>
+<p>Topología física: <b>estrella extendida (jerárquica)</b>. El router es el núcleo y cada switch es una estrella de acceso. Topología lógica: 3 redes IP unidas por un único router.</p>
+
+<h2 class="salto">3. Plan de direccionamiento</h2>
+<h3>3.1 Subredes</h3>
+<table>
+<tr><th>Subred</th><th>Red</th><th>Máscara</th><th>Prefijo</th><th>Rango utilizable</th><th>Broadcast</th><th>Gateway</th><th>Hosts posibles / usados</th></tr>
+<tr><td>VLAN 10</td><td>192.168.10.0</td><td>255.255.255.0</td><td>/24</td><td>.1 – .254</td><td>192.168.10.255</td><td>192.168.10.1</td><td>254 / 5 (4 PC + gateway)</td></tr>
+<tr><td>VLAN 20</td><td>192.168.20.0</td><td>255.255.255.0</td><td>/24</td><td>.1 – .254</td><td>192.168.20.255</td><td>192.168.20.1</td><td>254 / 5</td></tr>
+<tr><td>LAN 30</td><td>192.168.30.0</td><td>255.255.255.0</td><td>/24</td><td>.1 – .254</td><td>192.168.30.255</td><td>192.168.30.1</td><td>254 / 4 (2 PC + impresora + gateway)</td></tr>
+</table>
+<p>Wildcard de una /24 (por si la piden, p. ej. para ACL u OSPF): <code>0.0.0.255</code>.</p>
+
+<h3>3.2 Tabla de direccionamiento por dispositivo</h3>
+<table>
+<tr><th>Dispositivo</th><th>Interfaz</th><th>Dirección IP</th><th>Máscara</th><th>Gateway</th><th>VLAN</th><th>Puerto de switch</th></tr>
+<tr><td>R-UNIVERSIDAD</td><td>G0/0 (física)</td><td>sin IP</td><td>–</td><td>–</td><td>troncal</td><td>Switch0, puerto troncal</td></tr>
+<tr><td>R-UNIVERSIDAD</td><td>G0/0.10</td><td>192.168.10.1</td><td>255.255.255.0</td><td>–</td><td>10</td><td>–</td></tr>
+<tr><td>R-UNIVERSIDAD</td><td>G0/0.20</td><td>192.168.20.1</td><td>255.255.255.0</td><td>–</td><td>20</td><td>–</td></tr>
+<tr><td>R-UNIVERSIDAD</td><td>G0/1</td><td>192.168.30.1</td><td>255.255.255.0</td><td>–</td><td>–</td><td>Switch1</td></tr>
+<tr><td>R-UNIVERSIDAD</td><td>G0/2</td><td>sin IP (administratively down)</td><td>–</td><td>–</td><td>–</td><td>libre</td></tr>
+<tr><td>PC0</td><td>Fa0</td><td>192.168.10.10</td><td>255.255.255.0</td><td>192.168.10.1</td><td>10</td><td>Switch0</td></tr>
+<tr><td>PC1</td><td>Fa0</td><td>192.168.10.11</td><td>255.255.255.0</td><td>192.168.10.1</td><td>10</td><td>Switch0</td></tr>
+<tr><td>PC2</td><td>Fa0</td><td>192.168.10.12</td><td>255.255.255.0</td><td>192.168.10.1</td><td>10</td><td>Switch0</td></tr>
+<tr><td>PC3</td><td>Fa0</td><td>192.168.10.13</td><td>255.255.255.0</td><td>192.168.10.1</td><td>10</td><td>Switch0</td></tr>
+<tr><td>PC4</td><td>Fa0</td><td>192.168.20.10</td><td>255.255.255.0</td><td>192.168.20.1</td><td>20</td><td>Switch0</td></tr>
+<tr><td>PC5</td><td>Fa0</td><td>192.168.20.11</td><td>255.255.255.0</td><td>192.168.20.1</td><td>20</td><td>Switch0</td></tr>
+<tr><td>PC6</td><td>Fa0</td><td>192.168.20.12</td><td>255.255.255.0</td><td>192.168.20.1</td><td>20</td><td>Switch0</td></tr>
+<tr><td>PC7</td><td>Fa0</td><td>192.168.20.13</td><td>255.255.255.0</td><td>192.168.20.1</td><td>20</td><td>Switch0</td></tr>
+<tr><td>PC8</td><td>Fa0</td><td>192.168.30.10</td><td>255.255.255.0</td><td>192.168.30.1</td><td>1</td><td>Switch1</td></tr>
+<tr><td>PC9</td><td>Fa0</td><td>192.168.30.11</td><td>255.255.255.0</td><td>192.168.30.1</td><td>1</td><td>Switch1</td></tr>
+<tr><td>Printer0</td><td>Fa0</td><td>192.168.30.20</td><td>255.255.255.0</td><td>192.168.30.1</td><td>1</td><td>Switch1</td></tr>
+</table>
+<div class="nota"><b>Convención usada:</b> la primera dirección utilizable (.1) es siempre el gateway (router). Los PC empiezan en .10 para dejar libres .2 a .9 para equipos de red (por ejemplo una IP de gestión del switch). La impresora va en .20 para separarla de las estaciones. Antes de presentar, confirma con <code>ipconfig</code> que cada PC tiene exactamente esta IP, y con el ratón sobre cada cable en qué puerto de switch está, para completar la columna de puertos.</div>
+
+<h2 class="salto">4. Subneteo: cálculos y justificación</h2>
+<h3>4.1 Qué significa /24</h3>
+<p>Una dirección IPv4 tiene 32 bits. El prefijo /24 indica que los primeros 24 bits son de <b>red</b> y los 8 restantes de <b>host</b>:</p>
+<pre>Máscara /24  = 11111111.11111111.11111111.00000000 = 255.255.255.0
+Bits de host = 32 − 24 = 8
+Direcciones  = 2^8 = 256
+Hosts útiles = 2^8 − 2 = 254   (se restan la dirección de red y la de broadcast)</pre>
+
+<h3>4.2 Cálculo de red y broadcast (ejemplo con PC5 = 192.168.20.11/24)</h3>
+<pre>IP       192.168.20.11  = 11000000.10101000.00010100.00001011
+Máscara  255.255.255.0  = 11111111.11111111.11111111.00000000
+AND bit a bit           = 11000000.10101000.00010100.00000000 = 192.168.20.0   (RED)
+Broadcast: todos los bits de host en 1          → 192.168.20.255
+Rango de hosts: 192.168.20.1 a 192.168.20.254</pre>
+<p>Así decide un PC si el destino es <b>local</b> (misma red tras el AND: entrega directa por ARP) o <b>remoto</b> (red distinta: envía la trama al gateway).</p>
+
+<h3>4.3 ¿Por qué 3 subredes?</h3>
+<ul>
+<li><b>Segmentación:</b> cada subred es un dominio de broadcast independiente. Un broadcast de PC0 (por ejemplo, un ARP) no llega a PC4 ni a PC8.</li>
+<li><b>Seguridad y orden:</b> se agrupan los equipos por función o área (VLAN 10, VLAN 20, LAN de la impresora y sus usuarios). Sobre esto se podrían aplicar ACL en el router.</li>
+<li><b>Demostrar las dos técnicas:</b> enrutamiento entre VLAN por subinterfaces (VLAN 10/20) y enrutamiento por una interfaz física dedicada (LAN 30).</li>
+</ul>
+
+<h3>4.4 ¿Por qué /24 y no una máscara más pequeña?</h3>
+<p>Se usa el bloque privado <b>192.168.0.0/16</b> (RFC 1918), que tiene 256 redes /24 disponibles, así que no hay escasez de direcciones. La /24 se eligió porque:</p>
+<ul>
+<li>Es la más fácil de leer y administrar: el tercer octeto identifica la subred y coincide con el número de VLAN (10 → 192.168.<b>10</b>.0, 20 → 192.168.<b>20</b>.0). Es una convención profesional muy usada.</li>
+<li>Deja espacio de crecimiento (254 hosts por subred) sin rediseñar.</li>
+<li>Al ser direccionamiento privado, "desperdiciar" direcciones no tiene coste.</li>
+</ul>
+<h3>4.5 Alternativa con VLSM (por si preguntan cómo optimizar)</h3>
+<p>Si hubiera que ahorrar direcciones, se calcula el bloque mínimo para cada red con 2^n − 2 ≥ hosts necesarios (contando el gateway):</p>
+<table>
+<tr><th>Subred</th><th>Hosts necesarios</th><th>n bits de host</th><th>Prefijo</th><th>Máscara</th><th>Red ejemplo</th><th>Rango útil</th><th>Broadcast</th></tr>
+<tr><td>VLAN 10</td><td>5 (4 PC + GW)</td><td>3 (2^3−2 = 6)</td><td>/29</td><td>255.255.255.248</td><td>192.168.1.0</td><td>.1 – .6</td><td>.7</td></tr>
+<tr><td>VLAN 20</td><td>5</td><td>3</td><td>/29</td><td>255.255.255.248</td><td>192.168.1.8</td><td>.9 – .14</td><td>.15</td></tr>
+<tr><td>LAN 30</td><td>4 (2 PC + impresora + GW)</td><td>3</td><td>/29</td><td>255.255.255.248</td><td>192.168.1.16</td><td>.17 – .22</td><td>.23</td></tr>
+</table>
+<p>Con /29 todo cabría en 24 direcciones, pero sin margen de crecimiento (solo 1 o 2 IP libres por red). Por eso, para el proyecto se prefirió /24: claridad y escalabilidad por encima del ahorro.</p>
+
+<h2 class="salto">5. VLAN, troncal 802.1Q y router-on-a-stick</h2>
+<h3>5.1 VLAN en Switch0</h3>
+<p>Una <b>VLAN</b> divide un switch físico en varios switches lógicos: cada VLAN es su propio dominio de broadcast. En Switch0:</p>
+<ul>
+<li><b>VLAN 10</b>: puertos de acceso de PC0 a PC3 (<code>switchport mode access</code>, <code>switchport access vlan 10</code>).</li>
+<li><b>VLAN 20</b>: puertos de acceso de PC4 a PC7.</li>
+<li>Puerto hacia el router: <b>troncal</b> (<code>switchport mode trunk</code>), que transporta las dos VLAN por el mismo cable.</li>
+</ul>
+<p>Switch1 no tiene VLAN adicionales: todos sus puertos están en la <b>VLAN 1</b> (la nativa y por defecto), y el router la atiende con la interfaz física G0/1.</p>
+
+<h3>5.2 Enlace troncal 802.1Q</h3>
+<p>En un troncal, el switch inserta en cada trama Ethernet una <b>etiqueta 802.1Q de 4 bytes</b> con el <b>VLAN ID</b> (12 bits, de 1 a 4094). Así el router sabe a qué VLAN pertenece cada trama. La VLAN nativa (VLAN 1 por defecto) viaja sin etiqueta. En los puertos de acceso no hay etiqueta: el PC no sabe que está en una VLAN.</p>
+<p>El troncal se configura de forma explícita (<code>switchport mode trunk</code>), porque el router no negocia DTP. Si el puerto se dejara en "dynamic auto", nunca se formaría el troncal y las VLAN 10/20 no tendrían salida.</p>
+
+<h3>5.3 Router-on-a-stick (subinterfaces)</h3>
+<p>Para comunicar dos VLAN hace falta un dispositivo de capa 3. En lugar de usar dos cables y dos interfaces físicas, el router divide G0/0 en <b>subinterfaces lógicas</b>, una por VLAN:</p>
+<pre>interface GigabitEthernet0/0
+ no shutdown                        ← la física solo se enciende, no lleva IP
+interface GigabitEthernet0/0.10
+ encapsulation dot1Q 10             ← atiende las tramas etiquetadas con VLAN 10
+ ip address 192.168.10.1 255.255.255.0
+interface GigabitEthernet0/0.20
+ encapsulation dot1Q 20
+ ip address 192.168.20.1 255.255.255.0</pre>
+<p>Ventaja: ahorra puertos (un cable para N VLAN). Desventaja: todo el tráfico entre VLAN comparte el ancho de banda de un único enlace de 1 Gbps. En redes grandes esto se resuelve con un switch multicapa (SVI).</p>
+
+<h2>6. ¿Estática o dinámica?</h2>
+<table>
+<tr><th>Aspecto</th><th>En esta red</th><th>Justificación</th></tr>
+<tr><td>Asignación de IP a hosts</td><td><b>Estática</b> (manual en Desktop &gt; IP Configuration)</td><td>Sin DHCP. Cada equipo tiene una IP fija y conocida, que es lo que necesitan los nodos del sistema distribuido (servidores y nodos deben ser localizables siempre en la misma dirección), y la impresora (los clientes la buscan por IP).</td></tr>
+<tr><td>IP de las interfaces del router</td><td>Estática (manual en CLI)</td><td>Los gateways nunca se asignan por DHCP.</td></tr>
+<tr><td>Enrutamiento</td><td><b>Redes directamente conectadas</b>. No hay rutas estáticas ni protocolo dinámico.</td><td>Hay un solo router y las tres redes están conectadas a él. El router aprende cada red al configurar la IP en una interfaz activa (rutas C y L). No hay redes remotas que aprender, así que OSPF, RIP o <code>ip route</code> serían innecesarios.</td></tr>
+<tr><td>Asignación de VLAN a puertos</td><td>Estática (por puerto)</td><td>VLAN configurada en cada puerto de acceso, no dinámica por MAC (VMPS).</td></tr>
+</table>
+<p>Tabla de rutas esperada (<code>show ip route</code>):</p>
+<pre>C    192.168.10.0/24 is directly connected, GigabitEthernet0/0.10
+L    192.168.10.1/32 is directly connected, GigabitEthernet0/0.10
+C    192.168.20.0/24 is directly connected, GigabitEthernet0/0.20
+L    192.168.20.1/32 is directly connected, GigabitEthernet0/0.20
+C    192.168.30.0/24 is directly connected, GigabitEthernet0/1
+L    192.168.30.1/32 is directly connected, GigabitEthernet0/1</pre>
+<p><b>C</b> = red conectada, <b>L</b> = la propia IP del router (ruta /32 local).</p>
+<div class="nota"><b>Ventajas de lo estático:</b> previsible, sin dependencia de un servidor DHCP, fácil de documentar y de auditar. <b>Desventajas:</b> más trabajo manual, riesgo de IP duplicadas o errores de tipeo, y escala mal con cientos de equipos. En ese caso se usaría DHCP con reservas, y con varios routers, OSPF.</div>
+
+<h2 class="salto">7. Cableado y puertos</h2>
+<table>
+<tr><th>Enlace</th><th>Tipo de cable</th><th>Motivo</th></tr>
+<tr><td>R-UNIVERSIDAD G0/0 ↔ Switch0 (troncal)</td><td>Cobre directo (straight-through)</td><td>Router y switch son dispositivos distintos (DTE ↔ DCE de red)</td></tr>
+<tr><td>R-UNIVERSIDAD G0/1 ↔ Switch1</td><td>Cobre directo</td><td>Igual que el anterior</td></tr>
+<tr><td>PC0–PC7 Fa0 ↔ Switch0 Fa0/x</td><td>Cobre directo</td><td>Host ↔ switch</td></tr>
+<tr><td>PC8, PC9, Printer0 Fa0 ↔ Switch1 Fa0/x</td><td>Cobre directo</td><td>Host ↔ switch</td></tr>
+</table>
+<p><b>Regla:</b> entre dispositivos <i>distintos</i> (PC–switch, router–switch) se usa cable directo. Entre dispositivos <i>iguales</i> (switch–switch, PC–PC, router–router) se usa cruzado, aunque los equipos modernos con Auto-MDIX lo corrigen solos.</p>
+<p><b>Velocidades:</b> enlaces del router a 1 Gbps (GigabitEthernet), de PC a switch a 100 Mbps (FastEthernet).</p>
+<p><b>G0/2 sin uso:</b> aparece como <i>administratively down</i> porque los puertos del router vienen apagados por defecto y no se le hizo <code>no shutdown</code>. Queda reservado para crecer, por ejemplo hacia un ISP o una tercera área. Lo mismo ocurre con la interfaz <i>Vlan1</i> del router listada en el <code>show ip interface brief</code>: no se usa.</p>
+<p><b>Indicadores de enlace en Packet Tracer:</b> verde = enlace activo. Ámbar = el puerto del switch está en STP en estado listening/learning (unos 30 s tras encenderse). Rojo = caído (shutdown o cable mal conectado).</p>
+
+<h2>8. Cómo viaja un ping</h2>
+<h3>8.1 PC0 (VLAN 10) → PC8 (LAN 30)</h3>
+<ol>
+<li>PC0 compara 192.168.30.10 con su red (AND con la máscara): es <b>otra red</b>, así que debe enviarlo a su gateway 192.168.10.1.</li>
+<li>Si PC0 no conoce la MAC del gateway, envía un <b>ARP request</b> (broadcast) dentro de la VLAN 10. El router responde con la MAC de G0/0.10.</li>
+<li>PC0 envía el ICMP Echo Request. Switch0 lo recibe por un puerto de acceso de la VLAN 10 y lo saca por el troncal <b>etiquetado con VLAN 10</b>.</li>
+<li>El router lo recibe en G0/0.10, quita la etiqueta y consulta la tabla de rutas: 192.168.30.0/24 está conectada a G0/1.</li>
+<li>El router hace ARP en la LAN 30 para obtener la MAC de PC8 y reenvía el paquete por G0/1. Switch1 lo entrega a PC8.</li>
+<li>PC8 responde con un Echo Reply a su gateway 192.168.30.1, y el camino se repite a la inversa.</li>
+</ol>
+<p>En cada salto la <b>IP de origen y destino se mantienen</b>, pero las <b>MAC cambian</b> (se reescribe la trama de capa 2). Además el TTL baja en 1 al pasar por el router. Por eso desde PC0 la respuesta llega con TTL=127 (128 − 1).</p>
+<h3>8.2 ¿Por qué el primer ping (o el primer PDU en simulación) sale "Request timed out" o "Failed"?</h3>
+<p>Mientras se resuelve ARP (primero en la red de origen y luego en la de destino), el router descarta el primer paquete, que no tiene aún la MAC de destino. Los siguientes ya encuentran la entrada en la caché ARP y pasan. Es un comportamiento normal, no un error. Por eso conviene hacer un ping previo antes de demostrar.</p>
+<h3>8.3 PC0 → PC1 (misma VLAN)</h3>
+<p>Mismo segmento: no interviene el router. PC0 hace ARP directo a PC1 y Switch0 conmuta la trama con su tabla MAC. Entre VLAN 10 y VLAN 20, en cambio, siempre se pasa por el router, aunque los PC estén en el mismo switch físico.</p>
+
+<h2 class="salto">9. Configuración aplicada (CLI)</h2>
+<h3>R-UNIVERSIDAD</h3>
+<pre>enable
+configure terminal
+hostname R-UNIVERSIDAD
+no ip domain-lookup
+interface GigabitEthernet0/0
+ no shutdown
+interface GigabitEthernet0/0.10
+ encapsulation dot1Q 10
+ ip address 192.168.10.1 255.255.255.0
+interface GigabitEthernet0/0.20
+ encapsulation dot1Q 20
+ ip address 192.168.20.1 255.255.255.0
+interface GigabitEthernet0/1
+ ip address 192.168.30.1 255.255.255.0
+ no shutdown
+end
+write memory</pre>
+<h3>Switch0</h3>
+<pre>enable
+configure terminal
+vlan 10
+ name VLAN10
+vlan 20
+ name VLAN20
+interface range FastEthernet0/1 - 4        ← puertos de PC0–PC3
+ switchport mode access
+ switchport access vlan 10
+interface range FastEthernet0/5 - 8        ← puertos de PC4–PC7
+ switchport mode access
+ switchport access vlan 20
+interface &lt;puerto hacia el router&gt;
+ switchport mode trunk
+end
+write memory</pre>
+<p class="sub">Los números de puerto Fa0/1–8 son la conexión típica. El script de configuración (<code>red_packet_tracer\arreglar_red_estatica.js</code>) detecta automáticamente en qué puerto está cada PC y el router.</p>
+<h3>Switch1</h3>
+<p>Sin configuración especial: todos sus puertos están en la VLAN 1 en modo acceso por defecto.</p>
+<h3>Hosts (Desktop &gt; IP Configuration &gt; Static)</h3>
+<p>IP, máscara 255.255.255.0 y Default Gateway según la tabla 3.2. El DNS no se usa (se deja vacío).</p>
+
+<h2>10. Verificación y pruebas</h2>
+<table>
+<tr><th>Comando</th><th>Dónde</th><th>Qué demuestra</th></tr>
+<tr><td><code>show ip interface brief</code></td><td>Router</td><td>Interfaces con su IP y estado up/up (G0/0.10, G0/0.20, G0/1)</td></tr>
+<tr><td><code>show ip route</code></td><td>Router</td><td>Las 3 redes como directamente conectadas (C)</td></tr>
+<tr><td><code>show running-config</code></td><td>Router / switch</td><td>Configuración completa</td></tr>
+<tr><td><code>show arp</code></td><td>Router</td><td>IP ↔ MAC aprendidas tras los pings</td></tr>
+<tr><td><code>show vlan brief</code></td><td>Switch0</td><td>Puertos asignados a VLAN 10 y 20</td></tr>
+<tr><td><code>show interfaces trunk</code></td><td>Switch0</td><td>El puerto troncal y las VLAN permitidas</td></tr>
+<tr><td><code>show mac address-table</code></td><td>Switch</td><td>MAC aprendidas por puerto y VLAN</td></tr>
+<tr><td><code>ipconfig</code></td><td>PC</td><td>IP, máscara y gateway del host</td></tr>
+<tr><td><code>ping</code> / <code>tracert</code></td><td>PC</td><td>Conectividad y saltos</td></tr>
+</table>
+<p><b>Pruebas para la demostración</b> (desde PC0 &gt; Desktop &gt; Command Prompt):</p>
+<pre>ping 192.168.10.11    → PC1, misma VLAN (sin router)
+ping 192.168.10.1     → su gateway
+ping 192.168.20.10    → PC4, entre VLAN (router-on-a-stick)
+ping 192.168.30.10    → PC8, otra LAN (sale por G0/1)
+ping 192.168.30.20    → impresora
+tracert 192.168.30.10 → 2 saltos: 192.168.10.1 y luego 192.168.30.10</pre>
+<p>En <b>modo Simulación</b> se puede seguir el PDU paso a paso y abrir cada evento para ver la etiqueta 802.1Q en el troncal y el cambio de MAC en el router.</p>
+
+<h2 class="salto">11. El sistema distribuido sobre la red: NATS</h2>
+<p>El proyecto integrador es una <b>simulación distribuida de una bolsa de valores y su economía</b> que corre en <b>5 nodos</b> (5 PC). Cada nodo simula una región, con sus hogares, empresas, bancos y mercado de acciones, e intercambia órdenes de compra y venta con los otros nodos. Para que los 5 PC se comuniquen se usa <b>NATS</b>, y la red de Packet Tracer es la infraestructura por la que viajan esos mensajes.</p>
+
+<h3>11.1 ¿Qué es NATS?</h3>
+<p>NATS es un <b>sistema de mensajería</b> (message broker) de código abierto, escrito en Go y mantenido por la CNCF. Funciona como una "central de correos": los programas no se conectan entre sí directamente, sino que todos se conectan a un <b>servidor NATS</b> y le envían mensajes etiquetados con un <b>asunto</b> (subject, por ejemplo <code>sim.tick</code>). El servidor reparte cada mensaje a todos los programas que se hayan <b>suscrito</b> a ese asunto.</p>
+<ul>
+<li><b>Capa de aplicación</b> del modelo OSI/TCP-IP. Viaja sobre <b>TCP</b> (puerto <b>4222</b>) y por lo tanto sobre IP, que es lo que enruta nuestra red.</li>
+<li>Protocolo de texto muy liviano (comandos <code>PUB</code>, <code>SUB</code>, <code>MSG</code>, <code>PING/PONG</code>). En el proyecto el contenido de cada mensaje es <b>JSON</b>.</li>
+<li>Entrega <i>at-most-once</i> (como máximo una vez) en su modo básico: es rapidísimo (millones de mensajes por segundo, latencia de microsegundos), pero si un nodo está desconectado el mensaje no se guarda. El proyecto compensa esto con confirmaciones (ack) y reintentos.</li>
+</ul>
+
+<h3>11.2 ¿Por qué NATS y no conexiones directas entre PC?</h3>
+<table>
+<tr><th>Ventaja</th><th>Qué significa para el proyecto</th></tr>
+<tr><td>Desacoplamiento</td><td>Un nodo no necesita saber la IP de los otros 4. Solo conoce la IP del servidor NATS. Agregar o quitar nodos no obliga a cambiar nada en los demás.</td></tr>
+<tr><td>Menos conexiones</td><td>Con conexiones directas entre 5 PC harían falta 5·4/2 = 10 conexiones. Con NATS hay solo 5 conexiones TCP más las del coordinador y el dashboard (topología en estrella lógica).</td></tr>
+<tr><td>Un solo puerto que abrir</td><td>El firewall solo debe permitir TCP 4222 en el PC principal. Los nodos solo hacen conexiones salientes.</td></tr>
+<tr><td>Reconexión automática</td><td>Si un nodo pierde la red, el cliente reintenta cada 1 s sin límite (<code>max_reconnect_attempts=-1</code>) y al volver se anuncia de nuevo.</td></tr>
+<tr><td>Comodines en asuntos</td><td><code>estado.*</code> recibe el estado de todos los nodos con una sola suscripción, y <code>control.&gt;</code> recibe todo lo que empiece por <code>control.</code>.</td></tr>
+<tr><td>Monitoreo incluido</td><td>Puerto 8222 con estadísticas de conexiones, mensajes y bytes.</td></tr>
+<tr><td>Liviano</td><td>Un solo ejecutable de pocos MB, sin base de datos ni dependencias.</td></tr>
+</table>
+
+<h3>11.3 Componentes del sistema y para qué sirve cada uno</h3>
+<table>
+<tr><th>Componente</th><th>Dónde corre</th><th>Para qué sirve</th></tr>
+<tr><td><b>Servidor NATS</b> (<code>nats-server</code>)</td><td>PC principal</td><td>Recibe y reparte todos los mensajes. Escucha en TCP 4222 (clientes) y 8222 (monitoreo HTTP). Exige un <b>token</b> secreto para conectarse.</td></tr>
+<tr><td><b>Coordinador</b> o reloj global (<code>sim/coordinador.py</code>)</td><td>PC principal</td><td>Marca el ritmo de la simulación: cada <b>tick</b> (1 tick = 1 día hábil) publica <code>sim.tick</code> y espera la confirmación (<code>sim.ack</code>) de todos los nodos vivos. Mide latencias, detecta nodos caídos (3 tick sin responder) y aplica los choques económicos que pide el usuario. Así los 5 PC avanzan sincronizados, aunque unos sean más rápidos que otros.</td></tr>
+<tr><td><b>Nodo internacional</b></td><td>PC principal</td><td>Simula el mercado internacional: tasas por país, petróleo, demanda externa y la tasa de cambio (TRM). Publica <code>mundo</code> para que los demás lo usen.</td></tr>
+<tr><td><b>Nodos regionales</b> (<code>sim/nodo.py</code>): <b>tunja</b>, <b>capitales</b>, <b>departamentos</b>, <b>colombia</b></td><td>Uno en cada uno de los otros 4 PC</td><td>Cada uno simula su economía (hogares, empresas, bancos, gobierno) y su bolsa (libro de órdenes, precios, velas OHLC). Envía órdenes a otros nodos cuando sus inversionistas compran acciones de otra región y ejecuta las que le llegan. El nodo <b>colombia</b> además simula al Banco de la República y publica la tasa de interés.</td></tr>
+<tr><td><b>Dashboard</b> (<code>dashboard/servidor.py</code>)</td><td>PC principal, puerto HTTP 8000</td><td>Página web que muestra en tiempo real los precios, los indicadores y el estado de los nodos. Se suscribe a los mensajes de NATS y los envía al navegador por WebSocket (<code>/ws</code>). Desde ahí el usuario lanza choques (crisis, pandemia…) y pausa o cambia la velocidad. Cada PC nodo abre su propia vista en <code>http://IP_PRINCIPAL:8000/nodo/&lt;nodo&gt;</code>.</td></tr>
+<tr><td><b>Capa de red</b> (<code>sim/bus.py</code>)</td><td>En todos</td><td>Envoltorio del cliente <code>nats-py</code>: conecta con token, convierte a JSON, publica y suscribe, y cuenta bytes y mensajes enviados. Un mensaje defectuoso se registra en el log y no tumba el nodo.</td></tr>
+</table>
+
+<h3>11.4 Asuntos (subjects) y qué transporta cada uno</h3>
+<table>
+<tr><th>Asunto</th><th>Quién publica</th><th>Quién se suscribe</th><th>Contenido y para qué sirve</th></tr>
+<tr><td><code>sim.quien</code></td><td>Coordinador</td><td>Nodos</td><td>"¿Quién está?": pide a los nodos que se anuncien (al arrancar o para redescubrir caídos).</td></tr>
+<tr><td><code>sim.hola.&lt;nodo&gt;</code></td><td>Cada nodo</td><td>Coordinador</td><td>Anuncio de presencia al conectarse o reconectarse, con su tick actual y número de agentes.</td></tr>
+<tr><td><code>sim.tick</code></td><td>Coordinador</td><td>Nodos</td><td>Orden de avanzar un día: número de tick, fecha hábil, choques nuevos y marca de tiempo de envío.</td></tr>
+<tr><td><code>sim.ack.&lt;nodo&gt;</code></td><td>Cada nodo</td><td>Coordinador</td><td>Confirmación de que terminó el tick: milisegundos de cómputo y bytes. Con la marca de tiempo se calcula la latencia de red (<code>red_ms</code> = ida y vuelta − cómputo).</td></tr>
+<tr><td><code>sim.global</code></td><td>Coordinador</td><td>Dashboard</td><td>Resumen global: nodos vivos o caídos, latencias, ticks por segundo.</td></tr>
+<tr><td><code>estado.&lt;nodo&gt;</code></td><td>Cada nodo</td><td>Dashboard, coordinador, otros nodos</td><td>Estado de su mercado: precio de cada acción (vela OHLC), μ y σ, reglas, regiones e indicadores (PIB, inflación, desempleo).</td></tr>
+<tr><td><code>ordenes.&lt;destino&gt;</code></td><td>Nodo de origen</td><td>Nodo destino</td><td>Lote de órdenes de compra o venta de acciones de otra región: agente, ticker, lado, cantidad, precio límite, país.</td></tr>
+<tr><td><code>fills.&lt;origen&gt;</code></td><td>Nodo destino</td><td>Nodo de origen</td><td>Resultado de esas órdenes: cantidad ejecutada, costo, moneda o motivo de rechazo (por ejemplo, el tope de propiedad extranjera).</td></tr>
+<tr><td><code>mundo</code></td><td>Nodo internacional</td><td>Nodos, dashboard</td><td>TRM, petróleo, demanda externa, tasas y aranceles.</td></tr>
+<tr><td><code>politica.colombia</code></td><td>Nodo colombia</td><td>Nodos, dashboard</td><td>Tasa de intervención del Banco de la República, inflación y desempleo nacionales.</td></tr>
+<tr><td><code>eventos.&lt;nodo&gt;</code></td><td>Nodos y coordinador</td><td>Dashboard, coordinador</td><td>Sucesos: quiebras, empresas nuevas, insolvencias, nodo caído, choques aplicados.</td></tr>
+<tr><td><code>control.choque</code>, <code>control.pausa</code>, <code>control.velocidad</code></td><td>Dashboard (botones del usuario)</td><td>Coordinador (<code>control.&gt;</code>)</td><td>Órdenes del usuario: aplicar un choque económico, pausar o reanudar, segundos por tick.</td></tr>
+</table>
+<p><b>Comodines:</b> <code>*</code> reemplaza exactamente una palabra (<code>estado.*</code> recibe <code>estado.tunja</code>, <code>estado.colombia</code>…), y <code>&gt;</code> reemplaza una o más al final (<code>control.&gt;</code>).</p>
+
+<h3>11.5 Patrones de comunicación</h3>
+<ul>
+<li><b>Publicar/suscribir (pub/sub), uno a muchos:</b> <code>sim.tick</code>, <code>mundo</code>, <code>estado.*</code>. Quien publica no sabe quién recibe. Es el patrón principal.</li>
+<li><b>Punto a punto por asunto dirigido:</b> <code>ordenes.&lt;destino&gt;</code> y <code>fills.&lt;origen&gt;</code>. Cada nodo solo se suscribe a su propio buzón, así una orden llega solo al nodo que tiene esa acción.</li>
+<li><b>Petición/confirmación (tipo request-reply):</b> el coordinador publica <code>sim.tick</code> y espera los <code>sim.ack.&lt;nodo&gt;</code> con un tiempo máximo (<code>timeout_ack_s</code>). Es una <b>barrera de sincronización</b> distribuida: nadie avanza al día siguiente hasta que todos terminen, o hasta que venza el tiempo.</li>
+<li><b>Tolerancia a fallos:</b> quien no confirma suma un fallo. Con 3 fallos seguidos se marca como <b>caído</b> y la simulación sigue con los demás. Si vuelve, se anuncia con <code>sim.hola</code> y se reincorpora (<code>--reanudar</code>). Las órdenes enviadas a un nodo caído devuelven su reserva a los 20 tick.</li>
+</ul>
+
+<h3>11.6 Ciclo de un tick, paso a paso</h3>
+<ol>
+<li>El coordinador publica <code>sim.tick</code> (t, fecha, choques).</li>
+<li>El nodo internacional calcula el mundo y publica <code>mundo</code>. Cada 21 tick, el nodo colombia corre la junta del banco central y publica <code>politica.colombia</code>.</li>
+<li>Cada nodo liquida las ejecuciones recibidas, procesa su economía (salarios, consumo, crédito, quiebras, inflación) y corre su mercado (formador de liquidez, inversionistas con Monte Carlo, órdenes de otros nodos).</li>
+<li>Cada nodo envía <code>ordenes.&lt;destino&gt;</code> y <code>fills.&lt;origen&gt;</code>, publica <code>estado.&lt;nodo&gt;</code> y <code>eventos.&lt;nodo&gt;</code>, y confirma con <code>sim.ack.&lt;nodo&gt;</code>.</li>
+<li>Cuando llegan todos los ack, el coordinador publica <code>sim.global</code> y lanza el siguiente tick. El dashboard actualiza las gráficas.</li>
+</ol>
+
+<h3>11.7 Puertos, seguridad y firewall</h3>
+<table>
+<tr><th>Puerto</th><th>Protocolo</th><th>Servicio</th><th>Quién se conecta</th></tr>
+<tr><td>4222</td><td>TCP</td><td>NATS (clientes)</td><td>Los 4 nodos, coordinador y dashboard hacia el PC principal</td></tr>
+<tr><td>8222</td><td>TCP / HTTP</td><td>Monitoreo NATS (<code>/varz</code>: estadísticas, <code>/connz</code>: conexiones)</td><td>Navegador, para auditar el tráfico</td></tr>
+<tr><td>8000</td><td>TCP / HTTP + WebSocket</td><td>Dashboard web</td><td>Navegadores de cualquier PC</td></tr>
+</table>
+<p>Configuración del servidor (<code>despliegue/nats.conf</code>):</p>
+<pre>port: 4222
+http_port: 8222          # monitoreo
+max_payload: 4MB         # tamaño máximo de un mensaje (los lotes de órdenes pueden ser grandes)
+authorization {
+  token: $NATS_TOKEN     # contraseña compartida, tomada de una variable de entorno
+}</pre>
+<ul>
+<li><b>Token:</b> todos los PC usan el mismo <code>NATS_TOKEN</code>. Sin él, cualquiera en la red podría publicar órdenes falsas. El token no se sube al repositorio.</li>
+<li><b>Firewall de Windows</b> en el PC principal (PowerShell como administrador):
+<pre>New-NetFirewallRule -DisplayName "Bolsa NATS" -Direction Inbound -Protocol TCP -LocalPort 4222 -Action Allow
+New-NetFirewallRule -DisplayName "Bolsa Dashboard" -Direction Inbound -Protocol TCP -LocalPort 8000,8222 -Action Allow</pre>
+Los nodos no necesitan reglas de entrada: solo abren conexiones salientes.</li>
+<li><b>Prueba de alcance</b> desde un nodo: <code>Test-NetConnection IP_PRINCIPAL -Port 4222</code> debe dar <code>TcpTestSucceeded : True</code>.</li>
+</ul>
+
+<h3>11.8 NATS sobre la red de Packet Tracer</h3>
+<p>Correspondencia propuesta para la sustentación:</p>
+<table>
+<tr><th>Equipo de Packet Tracer</th><th>IP</th><th>Rol en el sistema</th></tr>
+<tr><td>PC0</td><td>192.168.10.10</td><td><b>PC principal</b>: servidor NATS (4222/8222), coordinador, nodo internacional y dashboard (8000)</td></tr>
+<tr><td>PC1</td><td>192.168.10.11</td><td>Nodo tunja</td></tr>
+<tr><td>PC2</td><td>192.168.10.12</td><td>Nodo capitales</td></tr>
+<tr><td>PC3</td><td>192.168.10.13</td><td>Nodo departamentos</td></tr>
+<tr><td>PC4</td><td>192.168.20.10</td><td>Nodo colombia (en otra VLAN, para demostrar enrutamiento)</td></tr>
+<tr><td>PC5–PC9</td><td>.20.11–.13, .30.10–.11</td><td>Estaciones de consulta del dashboard (<code>http://192.168.10.10:8000</code>)</td></tr>
+<tr><td>Printer0</td><td>192.168.30.20</td><td>Impresión de reportes</td></tr>
+</table>
+<ul>
+<li><b>Por qué IP estáticas:</b> todos los nodos arrancan con <code>nats://192.168.10.10:4222</code>. Si el PC principal cambiara de IP por DHCP, ningún nodo podría conectarse.</li>
+<li><b>Mismo segmento:</b> tunja, capitales y departamentos llegan al servidor NATS por Switch0 sin pasar por el router (misma VLAN 10).</li>
+<li><b>Entre VLAN:</b> el nodo colombia (VLAN 20) y las estaciones de la LAN 30 llegan al puerto 4222 o al 8000 <b>a través del router</b> R-UNIVERSIDAD, igual que en el ping del apartado 8. El TCP de NATS es tráfico IP como cualquier otro.</li>
+<li><b>Control con ACL (mejora posible):</b> en el router se podría permitir desde la VLAN 20 y la LAN 30 solo TCP 4222 y 8000 hacia 192.168.10.10.</li>
+<li>Packet Tracer no ejecuta NATS real. La red se usa para demostrar la conectividad IP (ping o tracert hacia 192.168.10.10) y el servicio HTTP del dashboard se puede representar con un servidor HTTP.</li>
+</ul>
+
+<h3>11.9 Fuera del laboratorio: LAN real o Tailscale</h3>
+<ul>
+<li><b>Opción A, misma LAN o Wi-Fi:</b> los nodos apuntan a la IP privada del PC principal. Falla si la red de la universidad tiene "aislamiento de clientes" o si Windows marca la red como "Pública".</li>
+<li><b>Opción B, Tailscale (respaldo):</b> crea una <b>VPN en malla cifrada con WireGuard</b> entre los 5 PC, aunque estén en casas distintas o detrás de NAT, sin abrir puertos en el router de casa. Cada PC recibe una IP 100.x.y.z (rango CGNAT 100.64.0.0/10) y los nodos se conectan a <code>nats://100.x.y.z:4222</code>. NATS viaja dentro del túnel cifrado, y la regla de firewall del puerto 4222 sigue siendo necesaria.</li>
+<li><b>Otras opciones:</b> ZeroTier (similar a Tailscale), túneles TCP como ngrok o Cloudflare Tunnel (exponen 4222 a Internet: más latencia, siempre con token), o un <b>clúster NATS</b> de 2 o 3 servidores para que la red sobreviva si cae el PC principal (hoy el servidor NATS es un único punto de falla).</li>
+<li><b>Métrica para comparar redes:</b> <code>red_ms</code> por nodo en el dashboard (LAN frente a Tailscale frente a túnel) y las estadísticas en <code>http://IP_PRINCIPAL:8222/varz</code>.</li>
+</ul>
+
+<h3>11.10 Cómo se arranca</h3>
+<pre>PC principal:  pc_principal.bat TOKEN_SECRETO
+               (inicia NATS + coordinador + dashboard + nodo internacional)
+Cada nodo:     pc_nodo.bat tunja 192.168.10.10 TOKEN_SECRETO
+               (tunja | capitales | departamentos | colombia; con Tailscale se usa la IP 100.x.y.z)</pre>
+<p>También existe despliegue con Docker: <code>despliegue/principal.yml</code> (servicios nats, coordinador, dashboard, internacional) y <code>despliegue/nodo.yml</code> (un nodo con las variables <code>NATS_URL</code>, <code>NATS_TOKEN</code> y <code>NODO</code>).</p>
+
+<h2>12. Preguntas probables de la docente</h2>
+<div class="qa"><b>¿Cuántos nodos (dispositivos) tiene la red?</b><br>14 dispositivos: 1 router 2911, 2 switches 2960-24TT, 10 PC y 1 impresora. 11 son dispositivos finales con IP. Las IP en uso son 14: 11 de hosts más 3 de gateway en el router.</div>
+<div class="qa"><b>¿Cuántas subredes y cuántos dominios de broadcast y de colisión hay?</b><br>3 subredes, que son 3 dominios de broadcast (cada VLAN y la LAN 30). En switches cada puerto es su propio dominio de colisión: hay 13 enlaces, así que 13 dominios de colisión (en full-dúplex no hay colisiones en la práctica).</div>
+<div class="qa"><b>¿Qué máscara usan y cuántos hosts admite?</b><br>255.255.255.0 (/24): 8 bits de host, 2^8 − 2 = 254 hosts por subred.</div>
+<div class="qa"><b>¿Cuál es la dirección de red y de broadcast de la VLAN 20?</b><br>Red 192.168.20.0, broadcast 192.168.20.255, rango útil de .1 a .254, gateway .1.</div>
+<div class="qa"><b>¿Por qué no usaron una máscara más pequeña?</b><br>Por claridad y crecimiento en direccionamiento privado (ver 4.4). Con VLSM bastaría una /29 (6 hosts) por red, mostrada en 4.5.</div>
+<div class="qa"><b>¿Es enrutamiento estático o dinámico?</b><br>Ninguno de los dos se configuró porque no hace falta: hay un único router y las tres redes están directamente conectadas (rutas C). Si se añadiera otro router, se necesitarían rutas estáticas (<code>ip route</code>) u OSPF. El direccionamiento de los hosts sí es estático.</div>
+<div class="qa"><b>¿Qué es router-on-a-stick?</b><br>Enrutamiento entre VLAN con una sola interfaz física dividida en subinterfaces, cada una con <code>encapsulation dot1Q &lt;vlan&gt;</code> y la IP de gateway de esa VLAN, conectada a un puerto troncal del switch.</div>
+<div class="qa"><b>¿Por qué G0/0 no tiene IP?</b><br>Porque la IP está en las subinterfaces .10 y .20. La física solo transporta las tramas etiquetadas y necesita <code>no shutdown</code>: si está apagada, se caen todas sus subinterfaces.</div>
+<div class="qa"><b>¿Qué pasa si el puerto del switch hacia el router no está en trunk?</b><br>Quedaría como acceso en una sola VLAN (normalmente la 1). Las tramas de las VLAN 10/20 no llegarían al router y los PC no podrían salir de su VLAN: el ping al gateway falla.</div>
+<div class="qa"><b>¿Pueden PC0 (VLAN 10) y PC4 (VLAN 20) comunicarse sin el router?</b><br>No. Están en distintas VLAN y distintas redes IP, aunque compartan switch. La comunicación pasa por el router (capa 3).</div>
+<div class="qa"><b>¿Qué es la etiqueta 802.1Q?</b><br>Un campo de 4 bytes insertado en la trama Ethernet en los enlaces troncales. Contiene el VLAN ID (12 bits, 4094 VLAN posibles) y la prioridad (3 bits, CoS).</div>
+<div class="qa"><b>¿Qué es la VLAN nativa?</b><br>La VLAN cuyas tramas viajan sin etiqueta por el troncal. Por defecto es la VLAN 1. Por seguridad se recomienda cambiarla a una VLAN sin uso.</div>
+<div class="qa"><b>¿Por qué falla el primer ping?</b><br>Por la resolución ARP. Ver sección 8.2.</div>
+<div class="qa"><b>¿Qué cable usaron y por qué?</b><br>Cobre directo en todos los enlaces, porque todos unen dispositivos distintos (host o router con switch).</div>
+<div class="qa"><b>¿Para qué sirve el gateway predeterminado?</b><br>Es la IP del router en la red del host. Todo paquete destinado a otra red se envía ahí. Sin gateway, el PC solo alcanza equipos de su propia subred.</div>
+<div class="qa"><b>¿Por qué el puerto G0/2 está apagado?</b><br>Las interfaces del router vienen en shutdown por defecto. G0/2 no se usa y queda reservado para ampliar la red.</div>
+<div class="qa"><b>¿Qué ventajas tiene usar VLAN?</b><br>Menos tráfico de broadcast, más seguridad (aislamiento entre grupos), flexibilidad (agrupar por función y no por ubicación física) y control centralizado en el router.</div>
+<div class="qa"><b>¿Qué haría si se agregan 300 equipos a una VLAN?</b><br>Una /24 admite 254. Se cambiaría a /23 (255.255.254.0, 510 hosts) o se dividiría en más VLAN, y se usaría DHCP con reservas para los servidores.</div>
+<div class="qa"><b>¿Qué capa del modelo OSI trabaja cada equipo?</b><br>Switch 2960: capa 2 (MAC, VLAN). Router 2911: capa 3 (IP, enrutamiento). PC e impresora: todas las capas (1–7).</div>
+<div class="qa"><b>¿Qué TTL se ve en la respuesta y por qué?</b><br>Entre redes distintas se ve TTL = 127: los PC empiezan en 128 y el router lo reduce en 1. En la misma red, TTL = 128.</div>
+
+<h3>Preguntas sobre NATS y el sistema distribuido</h3>
+<div class="qa"><b>¿Qué es NATS y en qué capa trabaja?</b><br>Un broker de mensajería publicar/suscribir. Es un protocolo de capa de aplicación sobre TCP, puerto 4222.</div>
+<div class="qa"><b>¿Por qué no conectar los nodos directamente?</b><br>Con NATS cada nodo solo conoce una IP, hay 5 conexiones en vez de 10 y se abre un único puerto. Además se pueden agregar nodos sin tocar los demás y la reconexión es automática.</div>
+<div class="qa"><b>¿Qué pasa si se cae un nodo?</b><br>No envía su <code>sim.ack</code>. Tras 3 tick sin responder, el coordinador lo marca como caído y sigue sin él. Las órdenes que tenía pendientes devuelven su reserva a los 20 tick. Al volver, se anuncia con <code>sim.hola</code> y se reincorpora.</div>
+<div class="qa"><b>¿Y si se cae el PC principal?</b><br>Es el punto único de falla, porque aloja el servidor NATS y el coordinador. Los nodos quedan reintentando la conexión cada segundo. La mejora es un clúster NATS en 2 o 3 PC.</div>
+<div class="qa"><b>¿Cómo se sincronizan 5 PC con distinta velocidad?</b><br>Con el reloj global: el coordinador emite cada tick y espera la confirmación de todos (una barrera). Así ningún nodo se adelanta.</div>
+<div class="qa"><b>¿Cómo se protege la comunicación?</b><br>Con un token compartido que exige el servidor NATS, el firewall abierto solo en 4222, 8000 y 8222 y, fuera de la LAN, cifrado WireGuard con Tailscale.</div>
+<div class="qa"><b>¿Qué es Tailscale y por qué se usa?</b><br>Una VPN en malla basada en WireGuard. Da a cada PC una IP 100.x privada y cifrada aunque estén en redes distintas o detrás de NAT, sin abrir puertos en el router doméstico. Es el respaldo si la red de la universidad aísla a los clientes.</div>
+<div class="qa"><b>¿Qué diferencia hay entre los puertos 4222, 8222 y 8000?</b><br>4222: los clientes NATS envían y reciben mensajes. 8222: monitoreo HTTP del servidor NATS. 8000: dashboard web del proyecto.</div>
+<div class="qa"><b>¿Cómo miden la latencia de la red?</b><br>El tick lleva la hora de envío. Al recibir el ack, el coordinador calcula el tiempo de ida y vuelta y le resta el tiempo de cómputo que reporta el nodo: el resultado es <code>red_ms</code>.</div>
+
+<h2>13. Mejoras y trabajo futuro</h2>
+<ul>
+<li>Configurar <b>DHCP en el router</b> con exclusiones para los equipos fijos (servidores e impresora) y reservas para los nodos.</li>
+<li><b>ACL</b> en el router para permitir solo el tráfico NATS (TCP 4222) y web (TCP 8000) hacia el nodo principal.</li>
+<li>Seguridad de switch: cambiar la VLAN nativa, apagar puertos sin uso, <i>port-security</i>, contraseñas (<code>enable secret</code>) y SSH.</li>
+<li>Usar G0/2 para conectar un <b>router de ISP</b> y añadir <b>OSPF</b> o una ruta por defecto. El diseño ampliado está documentado en <code>GUIA_PACKET_TRACER.md</code>: router de campus, enlace principal por fibra, respaldo satelital con OSPF (costo 1000) e integrante remoto (Tailscale).</li>
+<li>Redundancia: un segundo enlace o un switch multicapa con SVI para eliminar el cuello de botella del router-on-a-stick.</li>
+</ul>
+
+</body>
+</html>

@@ -1,0 +1,44 @@
+# Entornos y caché
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+
+# Resultados de ejecución (se regeneran)
+runs/
+estado/
+*.pkl
+*.log
+
+# Datos crudos: se descargan de las fuentes oficiales con scripts/descargar_datos.py
+data/raw/*
+!data/raw/.gitkeep
+
+# Documentos de trabajo que no forman parte del repositorio
+Informe_*.docx
+Informe_*.pdf
+crear_informe.py
+generar_pdf.py
+Resumen_y_prompt_*.md
+
+# --- Para subir a GitHub: copias, comprimidos y archivos pesados ---
+# Copias duplicadas del proyecto (dentro de analitica/ solo van sus .py)
+/analitica/*/
+/config/config/
+/dashboard/dashboard/
+/data/data/
+/despliegue/despliegue/
+/docs/docs/
+/red_packet_tracer/red_packet_tracer/
+/scripts/scripts/
+/sim/sim/
+/qa_informe/
+*.zip
+*.mp4
+*.log.txt
+*.sync-conflict-*
+.stfolder/
+.gitignore.txt
+docker.dockerignore
+subir_github.bat
